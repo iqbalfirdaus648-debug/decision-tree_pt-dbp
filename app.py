@@ -1,6 +1,7 @@
-"""Dashboard Produk Pelumas Terlaris - Decision Tree (entropy, gaya C4.5) - Streamlit"""
+"""Dashboard Produk Pelumas Terlaris - Decision Tree (entropy, gaya C4.5) - Streamlit (tema terang)"""
 import io
 import re
+from urllib.parse import quote
 
 import numpy as np
 import pandas as pd
@@ -16,95 +17,121 @@ from sklearn.tree import DecisionTreeClassifier, export_text, plot_tree
 
 st.set_page_config(page_title="Produk Terlaris", layout="wide", initial_sidebar_state="expanded")
 
-# ------------------------------------------------------------------ desain
-BG, PANEL, LINE = "#0A0F17", "#0F1622", "#1D2838"
-TEXT, MUTED = "#E8EDF5", "#8393AA"
-AMBER, STEEL = "#FFB224", "#6F829E"
-FONT = "Sora, system-ui, sans-serif"
+# ------------------------------------------------------------------ desain (terang saja)
+BG, SIDE, PANEL, LINE = "#F3F4EE", "#FFFFFF", "#FFFFFF", "#E0E3D5"
+TEXT, MUTED = "#1B1D14", "#6A6F5C"
+LIME, LIMET, TINT, DIM = "#9AC400", "#5A7400", "#EDF4C8", "#CBCEBF"
+FONT = "Jost, system-ui, sans-serif"
 MONTH_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+NAV = ["Ringkasan", "Model", "Produk", "Metode"]
+
+
+def icon(svg_inner):
+    svg = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' "
+           f"stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>{svg_inner}</svg>")
+    return 'url("data:image/svg+xml,' + quote(svg) + '")'
+
+
+ICONS = [
+    icon("<rect x='3' y='3' width='7' height='7'/><rect x='14' y='3' width='7' height='7'/>"
+         "<rect x='3' y='14' width='7' height='7'/><rect x='14' y='14' width='7' height='7'/>"),
+    icon("<circle cx='12' cy='5' r='2.5'/><circle cx='6' cy='19' r='2.5'/><circle cx='18' cy='19' r='2.5'/>"
+         "<path d='M12 7.5v4M12 11.5H6v5M12 11.5h6v5'/>"),
+    icon("<rect x='3' y='4' width='18' height='16' rx='1.5'/><path d='M3 10h18M9 10v10'/>"),
+    icon("<circle cx='12' cy='12' r='9'/><path d='M12 11v6M12 7.5v.5'/>"),
+]
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&display=swap');
-
+@import url('https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600;700&display=swap');
+:root { color-scheme: light; }
 html, body, .stApp, [data-testid="stSidebar"], .stMarkdown, label, button, input, textarea, p {
-  font-family: Sora, system-ui, sans-serif;
+  font-family: Jost, system-ui, sans-serif;
 }
 span[data-testid="stIconMaterial"], .material-symbols-rounded { font-family: "Material Symbols Rounded" !important; }
 
 .stApp { background: %BG%; color: %TEXT%; }
+.avatar { background:%TINT%; }
 [data-testid="stHeader"] { background: transparent; }
 [data-testid="stToolbar"], [data-testid="stDecoration"], footer, #MainMenu { display: none !important; }
-.block-container { padding: 1.4rem 2.4rem 4rem 2.4rem; max-width: 1480px; }
+.block-container { padding: 1.6rem 2.2rem 4rem 2.2rem; max-width: 1500px; }
 
-/* sidebar */
-[data-testid="stSidebar"] { background: %PANEL%; border-right: 1px solid %LINE%; min-width: 300px; }
-[data-testid="stSidebar"] > div:first-child { padding-top: 0.6rem; }
-.sb-brand { display:flex; align-items:center; gap:.7rem; padding:.4rem 0 1.2rem 0; border-bottom:1px solid %LINE%; margin-bottom:1.2rem; }
-.sb-mark { width:26px; height:26px; border:2px solid %AMBER%; border-radius:50% 50% 50% 4px; transform:rotate(-45deg); flex:none; }
-.sb-name { font-weight:600; font-size:.95rem; letter-spacing:-.01em; }
-.sb-sub { font-size:.72rem; color:%MUTED%; }
-.sb-sec { font-size:.78rem; font-weight:600; color:%TEXT%; margin:1.5rem 0 .2rem 0; padding-top:1rem; border-top:1px solid %LINE%; }
-.sb-sec.first { border-top:none; padding-top:0; margin-top:.2rem; }
-.sb-note { font-size:.74rem; color:%MUTED%; line-height:1.55; margin-top:1.6rem; padding-top:1rem; border-top:1px solid %LINE%; }
-[data-testid="stSidebar"] label p { font-size:.8rem; color:%MUTED%; }
-[data-testid="stFileUploaderDropzone"] { background:%BG%; border:1px dashed %LINE%; border-radius:10px; }
-[data-testid="stFileUploaderDropzone"]:hover { border-color:%AMBER%; }
+/* ---------- sidebar ---------- */
+[data-testid="stSidebar"] { background: %SIDE%; border-right: 1px solid %LINE%; min-width: 290px; }
+[data-testid="stSidebar"] > div:first-child { padding-top: .4rem; }
+.profile { text-align:center; padding:1.2rem 0 1.4rem 0; }
+.avatar { width:88px; height:88px; border-radius:50%; border:3px solid %LIME%; margin:0 auto .8rem auto;
+          display:flex; align-items:center; justify-content:center; }
+.avatar svg { width:44px; height:44px; }
+.pname { color:%LIMET%; font-size:1.5rem; font-weight:600; letter-spacing:-.01em; }
+.psub2 { color:%MUTED%; font-size:.78rem; margin-top:.1rem; }
+.sb-sec { color:%MUTED%; font-size:.8rem; margin:1.6rem 0 .3rem 0; padding-top:1rem; border-top:1px solid %LINE%; }
 
-/* header */
-.topbar { display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; flex-wrap:wrap;
-          padding-bottom:1.1rem; border-bottom:1px solid %LINE%; margin-bottom:1.6rem; }
-.t1 { font-size:1.7rem; font-weight:600; letter-spacing:-.025em; line-height:1.1; }
-.t2 { font-size:.85rem; color:%MUTED%; margin-top:.35rem; }
-.chips { display:flex; gap:.45rem; flex-wrap:wrap; }
-.chip { font-size:.74rem; padding:.28rem .7rem; border:1px solid %LINE%; border-radius:999px; color:%MUTED%; background:%PANEL%; }
-.chip.live { color:%AMBER%; border-color:rgba(255,178,36,.4); }
-.chip.live::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:%AMBER%; margin-right:.45rem; vertical-align:middle; }
+[data-testid="stSidebar"] [data-testid="stRadioGroup"] { gap:.15rem; }
+[data-testid="stSidebar"] label[data-testid="stRadioOption"] { padding:.62rem .8rem; border-radius:8px; width:100%; margin:0; cursor:pointer; }
+[data-testid="stSidebar"] label[data-testid="stRadioOption"] > div { display:flex; align-items:center; gap:.8rem; }
+[data-testid="stSidebar"] label[data-testid="stRadioOption"] > div > div:first-child { display:none; }
+[data-testid="stSidebar"] label[data-testid="stRadioOption"] > div::before { content:""; width:19px; height:19px; flex:none; background:%MUTED%; -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat; -webkit-mask-position:center; mask-position:center; -webkit-mask-size:contain; mask-size:contain; }
+[data-testid="stSidebar"] [data-testid="stRadioGroup"] > div:nth-child(1) label > div::before { -webkit-mask-image:%I1%; mask-image:%I1%; }
+[data-testid="stSidebar"] [data-testid="stRadioGroup"] > div:nth-child(2) label > div::before { -webkit-mask-image:%I2%; mask-image:%I2%; }
+[data-testid="stSidebar"] [data-testid="stRadioGroup"] > div:nth-child(3) label > div::before { -webkit-mask-image:%I3%; mask-image:%I3%; }
+[data-testid="stSidebar"] [data-testid="stRadioGroup"] > div:nth-child(4) label > div::before { -webkit-mask-image:%I4%; mask-image:%I4%; }
+[data-testid="stSidebar"] label[data-testid="stRadioOption"] p { font-size:1rem; color:%TEXT%; }
+[data-testid="stSidebar"] label[data-testid="stRadioOption"]:hover { background:%TINT%; }
+[data-testid="stSidebar"] label[data-testid="stRadioOption"][data-selected="true"] { background:%TINT%; }
+[data-testid="stSidebar"] label[data-testid="stRadioOption"][data-selected="true"] > div::before { background:%LIMET%; }
+[data-testid="stSidebar"] label[data-testid="stRadioOption"][data-selected="true"] p { color:%LIMET%; font-weight:600; }
 
-/* hero: model vs baseline */
-.hero { display:grid; grid-template-columns: minmax(260px, 1fr) 1.6fr; gap:2.5rem; padding:1.8rem 2rem;
-        background:%PANEL%; border:1px solid %LINE%; border-radius:14px; margin-bottom:1.2rem; }
-.hero-num { font-size:5.2rem; font-weight:300; letter-spacing:-.05em; line-height:1; font-variant-numeric:tabular-nums; }
-.hero-num span { font-size:2rem; color:%MUTED%; margin-left:.15rem; }
-.hero-cap { font-size:.82rem; color:%MUTED%; margin-top:.8rem; max-width:30ch; line-height:1.5; }
-.meter { margin-bottom:1.15rem; }
-.meter-top { display:flex; justify-content:space-between; font-size:.82rem; margin-bottom:.4rem; }
-.meter-top b { font-weight:600; font-variant-numeric:tabular-nums; }
-.track { height:8px; background:%BG%; border-radius:4px; overflow:hidden; border:1px solid %LINE%; }
-.fill { height:100%; border-radius:4px; }
-.verdict { font-size:.86rem; line-height:1.55; padding-top:.9rem; border-top:1px solid %LINE%; color:%TEXT%; }
+[data-testid="stSidebar"] label p { font-size:.85rem; color:%MUTED%; }
+[data-testid="stFileUploaderDropzone"] { background:%BG%; border:1px dashed %LINE%; border-radius:8px; }
+[data-testid="stFileUploaderDropzone"]:hover { border-color:%LIME%; }
 
-/* stat strip */
-.strip { display:grid; grid-template-columns:repeat(4, 1fr); border:1px solid %LINE%; border-radius:14px; background:%PANEL%; margin-bottom:1.2rem; overflow:hidden; }
-.cell { padding:1.1rem 1.4rem; border-right:1px solid %LINE%; }
-.cell:last-child { border-right:none; }
-.cell-k { font-size:.76rem; color:%MUTED%; }
-.cell-v { font-size:1.75rem; font-weight:500; letter-spacing:-.03em; font-variant-numeric:tabular-nums; margin:.15rem 0; }
-.cell-s { font-size:.74rem; color:%MUTED%; }
-.split { display:flex; height:6px; border-radius:3px; overflow:hidden; margin-top:.55rem; background:%LINE%; }
+/* ---------- header ---------- */
+.h1 { color:%LIMET%; font-size:2rem; font-weight:600; letter-spacing:-.02em; line-height:1.05; }
+.h2 { color:%MUTED%; font-size:.9rem; margin-top:.25rem; }
+[data-baseweb="input"] { background:%PANEL% !important; border:1px solid %LIME% !important; border-radius:6px !important; }
+[data-baseweb="input"] input { color:%TEXT%; }
 
-/* panel */
-div[class*="st-key-panel_"] { background:%PANEL%; border:1px solid %LINE%; border-radius:14px; padding:1.2rem 1.4rem; }
-.ptitle { font-size:.92rem; font-weight:600; letter-spacing:-.01em; }
-.psub { font-size:.76rem; color:%MUTED%; margin:.15rem 0 .6rem 0; }
+/* ---------- kartu ---------- */
+.rcard, div[class*="st-key-panel_"] { background:%PANEL%; border:1px solid %LINE%; border-radius:6px; }
+.rcard { padding:1.1rem 1.3rem; height:100%; }
+div[class*="st-key-panel_"] { padding:1.1rem 1.3rem; }
+.rtitle, .ptitle { color:%LIMET%; font-size:1.25rem; font-weight:600; letter-spacing:-.01em; }
+.rbody { display:flex; gap:1.1rem; align-items:center; margin-top:.9rem; }
+.rtext { font-size:.88rem; color:%MUTED%; line-height:1.55; }
+.pill { display:inline-block; font-size:.74rem; padding:.12rem .6rem; border:1px solid %LIMET%; border-radius:999px; color:%LIMET%; margin-bottom:.45rem; }
+.pill.neg { border-color:%MUTED%; color:%MUTED%; }
+.ring { position:relative; width:92px; height:92px; flex:none; }
+.ring svg { width:92px; height:92px; transform:rotate(-90deg); }
+.ring b { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:1.25rem; font-weight:500; color:%TEXT%; }
+.psub { color:%MUTED%; font-size:.8rem; margin:.1rem 0 .4rem 0; }
+.range { color:%MUTED%; font-size:.82rem; text-align:right; padding-top:.5rem; }
 
-/* kontrol */
-.stButton > button, .stDownloadButton > button { background:transparent; color:%TEXT%; border:1px solid %LINE%; border-radius:8px; font-size:.82rem; }
-.stDownloadButton > button:hover { border-color:%AMBER%; color:%AMBER%; }
-[data-testid="stRadio"] label p { font-size:.82rem; }
-a:focus-visible, button:focus-visible, input:focus-visible { outline:2px solid %AMBER%; outline-offset:2px; }
+table.an { width:100%; border-collapse:collapse; font-size:.86rem; margin-top:.6rem; }
+table.an th { color:%LIMET%; font-weight:500; text-align:right; padding:.4rem .6rem; border:1px solid %LINE%; }
+table.an td { text-align:right; padding:.4rem .6rem; border:1px solid %LINE%; font-variant-numeric:tabular-nums; }
+table.an th:first-child, table.an td:first-child { text-align:left; }
+
+/* ---------- tab, tombol ---------- */
+[data-baseweb="tab-list"] { gap:1.2rem; }
+button[role="tab"] { padding:.2rem 0; background:transparent; }
+button[role="tab"] p { font-size:.88rem; color:%MUTED%; }
+button[role="tab"][aria-selected="true"] p { color:%TEXT%; font-weight:600; }
+[data-baseweb="tab-highlight"] { background:%LIME% !important; height:2px; }
+[data-baseweb="tab-border"] { background:%LINE% !important; }
+.stButton > button, .stDownloadButton > button { background:transparent; color:%TEXT%; border:1px solid %LINE%; border-radius:6px; }
+.stDownloadButton > button:hover { border-color:%LIMET%; color:%LIMET%; }
+[data-testid="stSidebar"] .stDownloadButton > button { border-color:%LIMET%; color:%LIMET%; width:100%; }
+button:focus-visible, input:focus-visible { outline:2px solid %LIME%; outline-offset:2px; }
 
 @media (max-width: 900px) {
-  .hero { grid-template-columns:1fr; gap:1.4rem; padding:1.3rem; }
-  .strip { grid-template-columns:1fr 1fr; }
-  .cell:nth-child(2) { border-right:none; }
-  .cell:nth-child(-n+2) { border-bottom:1px solid %LINE%; }
   .block-container { padding:1rem 1rem 3rem 1rem; }
-  .hero-num { font-size:4rem; }
+  .rbody { flex-direction:column; align-items:flex-start; }
 }
 </style>
 """
-for k, v in {"%BG%": BG, "%PANEL%": PANEL, "%LINE%": LINE, "%TEXT%": TEXT, "%MUTED%": MUTED, "%AMBER%": AMBER}.items():
+for k, v in {"%BG%": BG, "%SIDE%": SIDE, "%PANEL%": PANEL, "%LINE%": LINE, "%TEXT%": TEXT, "%MUTED%": MUTED,
+             "%LIME%": LIME, "%LIMET%": LIMET, "%TINT%": TINT, "%I1%": ICONS[0], "%I2%": ICONS[1], "%I3%": ICONS[2], "%I4%": ICONS[3]}.items():
     CSS = CSS.replace(k, v)
 st.markdown(CSS, unsafe_allow_html=True)
 
@@ -117,13 +144,25 @@ def fig_layout(fig, height=300, legend=False):
         xaxis=dict(gridcolor=LINE, zerolinecolor=LINE, linecolor=LINE),
         yaxis=dict(gridcolor=LINE, zerolinecolor=LINE, linecolor=LINE),
         hoverlabel=dict(bgcolor=PANEL, bordercolor=LINE, font=dict(family=FONT, color=TEXT)),
-        legend=dict(orientation="h", y=1.12, x=0, font=dict(color=TEXT)))
+        legend=dict(orientation="h", y=1.14, x=0, font=dict(color=TEXT)))
     return fig
 
 
 def panel_head(title, sub=None):
     st.markdown(f'<div class="ptitle">{title}</div>' + (f'<div class="psub">{sub}</div>' if sub else ""),
                 unsafe_allow_html=True)
+
+
+def ring_card(title, value, pill, pill_neg, text):
+    c = 2 * np.pi * 34
+    return f"""
+<div class="rcard"><div class="rtitle">{title}</div>
+  <div class="rbody">
+    <div class="ring"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="none" stroke="{LINE}" stroke-width="5"/>
+      <circle cx="40" cy="40" r="34" fill="none" stroke="{LIME}" stroke-width="5" stroke-linecap="round"
+              stroke-dasharray="{value * c:.1f} {c:.1f}"/></svg><b>{value * 100:.0f}%</b></div>
+    <div class="rtext"><span class="pill{' neg' if pill_neg else ''}">{pill}</span><br>{text}</div>
+  </div></div>"""
 
 
 # ------------------------------------------------------------------ data
@@ -245,6 +284,7 @@ def run_model(X, y, max_depth, min_leaf):
                         "recall": recall_score(yt, yp, zero_division=0), "f1": f1_score(yt, yp, zero_division=0)}
     metrics = {"model": m(y, pred), "baseline": m(y, base)}
     metrics["recall_tidak_laris"] = recall_score(y, pred, pos_label=0, zero_division=0)
+    metrics["baseline_recall_tidak_laris"] = recall_score(y, base, pos_label=0, zero_division=0)
     return tree.fit(X, y), pred, proba, metrics, confusion_matrix(y, pred)
 
 
@@ -302,27 +342,22 @@ def build_excel(result, metrics, cm, rules, monthly, params, year, thr):
 
 
 # ------------------------------------------------------------------ sidebar
+AVATAR = (f"<svg viewBox='0 0 24 24' fill='none' stroke='{LIMET}' stroke-width='1.5' stroke-linecap='round'>"
+          "<circle cx='12' cy='8' r='4'/><path d='M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7'/></svg>")
 with st.sidebar:
-    st.markdown(
-        '<div class="sb-brand"><div class="sb-mark"></div><div><div class="sb-name">Produk Terlaris</div>'
-        '<div class="sb-sub">Prediksi permintaan pelumas</div></div></div>'
-        '<div class="sb-sec first">Data</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="profile"><div class="avatar">{AVATAR}</div><div class="pname">Produk Terlaris</div>'
+                '<div class="psub2">Prediksi permintaan pelumas</div></div>', unsafe_allow_html=True)
+    page = st.radio("Menu", NAV, label_visibility="collapsed", key="nav")
+
+    st.markdown('<div class="sb-sec">Data</div>', unsafe_allow_html=True)
     upl = st.file_uploader("Berkas penjualan (.xlsx)", type=["xlsx"], label_visibility="collapsed")
     use_demo = st.toggle("Gunakan data demo sintetis", value=upl is None, disabled=upl is None)
 
-    st.markdown('<div class="sb-sec">Periode</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sb-sec">Periode dan model</div>', unsafe_allow_html=True)
     cutoff = st.slider("Label dimulai dari bulan ke-", 6, 11, 9,
                        help="Fitur dari Jan sampai bulan sebelumnya. Label laris dari bulan ini sampai Des.")
-    st.caption(f"Fitur: Jan–{MONTH_ID[cutoff - 2]}. Label: {MONTH_ID[cutoff - 1]}–Des.")
-
-    st.markdown('<div class="sb-sec">Model</div>', unsafe_allow_html=True)
     max_depth = st.slider("Kedalaman maksimum pohon", 2, 6, 3)
     min_leaf = st.slider("Minimum sampel per daun", 1, 15, 5)
-
-    st.markdown(
-        '<div class="sb-note">Decision Tree dengan kriteria entropy, mirip C4.5. Skor dihitung dengan '
-        'validasi silang 5 lipatan pada tingkat produk dan dibandingkan dengan baseline tanpa model.</div>',
-        unsafe_allow_html=True)
 
 is_demo = upl is None or use_demo
 try:
@@ -337,172 +372,219 @@ if len(X) < 20 or y.value_counts().min() < 3:
     st.stop()
 tree, pred, proba, metrics, cm = run_model(X, y, max_depth, min_leaf)
 
-# ------------------------------------------------------------------ header
-st.markdown(
-    f'<div class="topbar"><div><div class="t1">Produk pelumas terlaris</div>'
-    f'<div class="t2">Prediksi penjualan {MONTH_ID[cutoff - 1]}–Des dari pola Jan–{MONTH_ID[cutoff - 2]} {year}</div></div>'
-    f'<div class="chips"><span class="chip live">{"Data demo" if is_demo else "Data unggahan"}</span>'
-    f'<span class="chip">Tahun {year}</span><span class="chip">Decision Tree, entropy</span></div></div>',
-    unsafe_allow_html=True)
-
-# ------------------------------------------------------------------ hero: model vs baseline
-acc_m, acc_b = metrics["model"]["akurasi"], metrics["baseline"]["akurasi"]
-diff = (acc_m - acc_b) * 100
-if diff > 0.5:
-    verdict = f"Model unggul {diff:.1f} poin persentase dari baseline. Pola selain total penjualan memberi tambahan informasi."
-elif diff < -0.5:
-    verdict = (f"Baseline lebih akurat {abs(diff):.1f} poin persentase. Aturan sederhana “yang laris tetap laris” "
-               f"sudah cukup kuat, jadi model belum memberi nilai tambah.")
-else:
-    verdict = "Model dan baseline hampir sama akurat. Aturan sederhana sudah menangkap hampir semua pola."
-
-st.markdown(f"""
-<div class="hero">
-  <div>
-    <div class="hero-num">{acc_m * 100:.1f}<span>%</span></div>
-    <div class="hero-cap">Akurasi Decision Tree pada validasi silang, dihitung dari {len(X)} produk.</div>
-  </div>
-  <div>
-    <div class="meter"><div class="meter-top"><span>Decision Tree</span><b>{acc_m:.1%}</b></div>
-      <div class="track"><div class="fill" style="width:{acc_m * 100:.1f}%; background:{AMBER}"></div></div></div>
-    <div class="meter"><div class="meter-top"><span>Baseline persistence</span><b>{acc_b:.1%}</b></div>
-      <div class="track"><div class="fill" style="width:{acc_b * 100:.1f}%; background:{STEEL}"></div></div></div>
-    <div class="verdict">{verdict}</div>
-  </div>
-</div>""", unsafe_allow_html=True)
-
-n_lar, n_tdk = int(y.sum()), int((1 - y).sum())
-st.markdown(f"""
-<div class="strip">
-  <div class="cell"><div class="cell-k">Produk dianalisis</div><div class="cell-v">{len(X):,}</div>
-    <div class="cell-s">{n_lar} laris dan {n_tdk} tidak laris</div>
-    <div class="split"><div style="width:{n_lar / len(X) * 100:.1f}%; background:{AMBER}"></div></div></div>
-  <div class="cell"><div class="cell-k">Baris transaksi</div><div class="cell-v">{len(data):,}</div>
-    <div class="cell-s">{data['invoice'].nunique():,} invoice</div></div>
-  <div class="cell"><div class="cell-k">F1 kelas laris</div><div class="cell-v">{metrics['model']['f1']:.2f}</div>
-    <div class="cell-s">Baseline {metrics['baseline']['f1']:.2f}</div></div>
-  <div class="cell"><div class="cell-k">Recall kelas tidak laris</div><div class="cell-v">{metrics['recall_tidak_laris']:.2f}</div>
-    <div class="cell-s">{data['customer'].nunique():,} pelanggan</div></div>
-</div>""", unsafe_allow_html=True)
-
-# ------------------------------------------------------------------ baris grafik 1
 d_year = data[data["date"].dt.year == year].copy()
 d_year["bulan"] = d_year["date"].dt.month
 monthly_qty = d_year.groupby("bulan")["qty"].sum().reindex(range(1, 13), fill_value=0)
 
-c1, c2 = st.columns([1.5, 1])
-with c1:
-    with st.container(key="panel_monthly"):
-        panel_head("Qty per bulan", "Abu-abu biru: periode fitur. Kuning: periode label. Satuan DUS, BTL, dan DRM dijumlahkan.")
-        colors = [STEEL if m < cutoff else AMBER for m in monthly_qty.index]
-        fig = go.Figure([go.Bar(x=MONTH_ID, y=monthly_qty.values, marker_color=colors, name="Qty"),
-                         go.Scatter(x=MONTH_ID, y=monthly_qty.rolling(3, min_periods=1).mean().values, mode="lines",
-                                    line=dict(color=TEXT, width=1.5, dash="dot"), name="Rata-rata 3 bulan")])
-        st.plotly_chart(fig_layout(fig, 300, legend=True), width="stretch")
-with c2:
-    with st.container(key="panel_top"):
-        panel_head("10 produk dengan Qty terbesar", f"Periode fitur, diwarnai menurut prediksi model.")
-        top = meta.assign(qty=X["total_qty"], prediksi=np.where(pred == 1, "Laris", "Tidak laris")).nlargest(10, "qty")
-        top["label"] = top["produk"].str.slice(0, 24)
-        top = top.iloc[::-1]
-        fig = go.Figure(go.Bar(x=top["qty"], y=top["label"], orientation="h",
-                               marker_color=[AMBER if p == "Laris" else STEEL for p in top["prediksi"]],
-                               customdata=top["prediksi"], hovertemplate="%{y}<br>Qty %{x:,.0f}<br>%{customdata}<extra></extra>"))
-        fig_layout(fig, 300)
-        fig.update_yaxes(gridcolor="rgba(0,0,0,0)")
-        st.plotly_chart(fig, width="stretch")
-
-# ------------------------------------------------------------------ baris grafik 2
-st.write("")
-c3, c4 = st.columns([1.5, 1])
-with c3:
-    with st.container(key="panel_trend"):
-        panel_head("Qty bulanan menurut label aktual", "Garis putus-putus memisahkan periode fitur dan periode label.")
-        lab = y.rename("laris").reset_index().rename(columns={"index": "item_key"})
-        dd = d_year.merge(lab, on="item_key")
-        tr = dd.groupby(["bulan", "laris"])["qty"].sum().unstack(fill_value=0).reindex(range(1, 13), fill_value=0)
-        zero = pd.Series(0, index=tr.index)
-        fig = go.Figure()
-        fig.add_scatter(x=MONTH_ID, y=tr.get(1, zero).values, name="Laris", line=dict(color=AMBER, width=3))
-        fig.add_scatter(x=MONTH_ID, y=tr.get(0, zero).values, name="Tidak laris", line=dict(color=STEEL, width=3))
-        fig.add_vline(x=cutoff - 1.5, line_dash="dot", line_color=MUTED)
-        st.plotly_chart(fig_layout(fig, 300, legend=True), width="stretch")
-with c4:
-    with st.container(key="panel_cm"):
-        panel_head("Confusion matrix", "Validasi silang 5 lipatan, per produk.")
-        fig = go.Figure(go.Heatmap(z=cm[::-1], x=["Tidak laris", "Laris"], y=["Laris", "Tidak laris"],
-                                   colorscale=[[0, BG], [1, AMBER]], showscale=False,
-                                   text=cm[::-1], texttemplate="%{text}", textfont=dict(size=22, family=FONT),
-                                   xgap=3, ygap=3, hovertemplate="Aktual %{y}<br>Prediksi %{x}<br>%{z} produk<extra></extra>"))
-        fig_layout(fig, 300)
-        fig.update_xaxes(title_text="Prediksi", gridcolor="rgba(0,0,0,0)")
-        fig.update_yaxes(title_text="Aktual", gridcolor="rgba(0,0,0,0)")
-        st.plotly_chart(fig, width="stretch")
-
-# ------------------------------------------------------------------ pohon + importance
-st.write("")
-c5, c6 = st.columns([1.8, 1])
-with c5:
-    with st.container(key="panel_tree"):
-        panel_head("Pohon keputusan", "Daun kuning memprediksi laris, daun abu-abu biru memprediksi tidak laris.")
-        figt, ax = plt.subplots(figsize=(14, 5.6))
-        plot_tree(tree, feature_names=FEATURES, class_names=["tidak laris", "laris"], filled=True, rounded=True, fontsize=8, ax=ax)
-        figt.patch.set_facecolor(PANEL)
-        ax.set_facecolor(PANEL)
-        for t in ax.texts:
-            if isinstance(t, Annotation):
-                is_laris = "class = laris" in t.get_text()
-                patch = t.get_bbox_patch()
-                if patch is not None:
-                    patch.set_facecolor(AMBER if is_laris else "#243349")
-                    patch.set_edgecolor(LINE)
-                t.set_color(BG if is_laris else TEXT)
-                if t.arrow_patch is not None:
-                    t.arrow_patch.set_edgecolor(MUTED)
-        st.pyplot(figt, width="stretch")
-        plt.close(figt)
-with c6:
-    with st.container(key="panel_imp"):
-        panel_head("Fitur paling berpengaruh", "Penurunan impuritas entropy pada pohon.")
-        imp = pd.Series(tree.feature_importances_, index=FEATURES).sort_values()
-        imp = imp[imp > 0]
-        fig = go.Figure(go.Bar(x=imp.values, y=imp.index, orientation="h", marker_color=AMBER,
-                               hovertemplate="%{y}<br>%{x:.3f}<extra></extra>"))
-        fig_layout(fig, 360)
-        fig.update_yaxes(gridcolor="rgba(0,0,0,0)")
-        st.plotly_chart(fig, width="stretch")
-
-# ------------------------------------------------------------------ tabel hasil + unduh
 result = meta.reset_index(drop=True).copy()
 result["aktual"] = np.where(y.values == 1, "Laris", "Tidak laris")
 result["prediksi"] = np.where(pred == 1, "Laris", "Tidak laris")
 result["prob_laris"] = proba.round(3)
 result["hasil"] = np.where(result["aktual"] == result["prediksi"], "Benar", "Salah")
 result = pd.concat([result, X.reset_index(drop=True).round(3)], axis=1)
+rules = export_text(tree, feature_names=FEATURES)
+monthly_df = pd.DataFrame({"bulan": MONTH_ID, "total_qty": monthly_qty.values})
+xlsx = build_excel(result, metrics, cm, rules, monthly_df, dict(cutoff=cutoff, max_depth=max_depth, min_leaf=min_leaf), year, thr)
 
-st.write("")
-with st.container(key="panel_table"):
-    panel_head("Hasil per produk", "Satu baris satu produk. Probabilitas berasal dari prediksi validasi silang.")
-    flt = st.radio("Tampilkan", ["Semua", "Salah prediksi", "Prediksi laris", "Prediksi tidak laris"],
-                   horizontal=True, label_visibility="collapsed")
-    view = {"Semua": result, "Salah prediksi": result[result["hasil"] == "Salah"],
-            "Prediksi laris": result[result["prediksi"] == "Laris"],
-            "Prediksi tidak laris": result[result["prediksi"] == "Tidak laris"]}[flt]
-    if view.empty:
-        st.info("Tidak ada produk pada filter ini.")
-    else:
-        st.dataframe(view, width="stretch", hide_index=True,
-                     column_config={"prob_laris": st.column_config.ProgressColumn("prob_laris", min_value=0, max_value=1, format="%.2f")})
-
-    monthly_df = pd.DataFrame({"bulan": MONTH_ID, "total_qty": monthly_qty.values})
-    rules = export_text(tree, feature_names=FEATURES)
-    xlsx = build_excel(result, metrics, cm, rules, monthly_df, dict(cutoff=cutoff, max_depth=max_depth, min_leaf=min_leaf), year, thr)
-    b1, b2, _ = st.columns([1, 1, 3])
-    b1.download_button("Unduh Excel", xlsx, file_name=f"hasil_c45_{year}.xlsx",
+with st.sidebar:
+    st.markdown('<div class="sb-sec">Ekspor</div>', unsafe_allow_html=True)
+    st.download_button("Unduh Excel", xlsx, file_name=f"hasil_c45_{year}.xlsx", key="dl_side",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    b2.download_button("Unduh CSV", result.to_csv(index=False).encode("utf-8"), file_name=f"hasil_c45_{year}.csv", mime="text/csv")
 
-with st.expander("Aturan pohon dalam teks"):
-    st.code(rules, language=None)
-st.caption("Label dibentuk per produk dari total Qty periode label (median). Fitur hanya berasal dari periode sebelumnya, "
-           "jadi ini uji prediksi, bukan klasifikasi pada data yang sama.")
+# ------------------------------------------------------------------ header + pencarian
+hl, hr = st.columns([2.2, 1])
+with hl:
+    st.markdown(f'<div class="h1">{page if page != "Ringkasan" else "Dashboard"}</div>'
+                f'<div class="h2">{"Data demo, " if is_demo else ""}{year}. Fitur Jan–{MONTH_ID[cutoff - 2]}, '
+                f'label laris {MONTH_ID[cutoff - 1]}–Des.</div>', unsafe_allow_html=True)
+with hr:
+    q = st.text_input("Cari produk", placeholder="Cari produk", label_visibility="collapsed", key="q")
+
+
+def matches(names):
+    return names.str.contains(q.strip(), case=False, regex=False) if q.strip() else pd.Series(True, index=names.index)
+
+
+acc_m, acc_b = metrics["model"]["akurasi"], metrics["baseline"]["akurasi"]
+diff = (acc_m - acc_b) * 100
+st.write("")
+
+# ================================================================== halaman: Ringkasan
+if page == "Ringkasan":
+    mm, bb = metrics["model"], metrics["baseline"]
+    r1, r2, r3 = st.columns(3)
+    r1.markdown(ring_card("Akurasi model", acc_m, f"{diff:+.1f} poin vs baseline", diff < 0,
+                          f"Validasi silang 5 lipatan pada {len(X)} produk. Baseline persistence {acc_b:.1%}."),
+                unsafe_allow_html=True)
+    d2 = (mm["f1"] - bb["f1"]) * 100
+    r2.markdown(ring_card("F1 kelas laris", mm["f1"], f"{d2:+.1f} poin vs baseline", d2 < 0,
+                          f"Precision {mm['precision']:.2f}, recall {mm['recall']:.2f}. Baseline F1 {bb['f1']:.2f}."),
+                unsafe_allow_html=True)
+    d3 = (metrics["recall_tidak_laris"] - metrics["baseline_recall_tidak_laris"]) * 100
+    r3.markdown(ring_card("Recall tidak laris", metrics["recall_tidak_laris"], f"{d3:+.1f} poin vs baseline", d3 < 0,
+                          f"Porsi produk tidak laris yang berhasil dikenali. Baseline {metrics['baseline_recall_tidak_laris']:.2f}."),
+                unsafe_allow_html=True)
+    st.write("")
+
+    left, right = st.columns([1.75, 1])
+    lab = y.rename("laris").reset_index().rename(columns={"index": "item_key"})
+    tr = (d_year.merge(lab, on="item_key").groupby(["bulan", "laris"])["qty"].sum()
+          .unstack(fill_value=0).reindex(range(1, 13), fill_value=0))
+    zero = pd.Series(0, index=tr.index)
+
+    with left:
+        with st.container(key="panel_area"):
+            t1, t2 = st.columns([2, 1])
+            t1.markdown('<div class="ptitle">Qty per bulan</div>', unsafe_allow_html=True)
+            t2.markdown(f'<div class="range">Jan – Des {year}</div>', unsafe_allow_html=True)
+            tabs = st.tabs(["Semua", "Produk laris", "Produk tidak laris"])
+            for i, (tb, series) in enumerate(zip(tabs, [monthly_qty, tr.get(1, zero), tr.get(0, zero)])):
+                with tb:
+                    vals = series.values
+                    fig = go.Figure(go.Scatter(
+                        x=MONTH_ID, y=vals, mode="lines+markers+text", text=[f"{v:,.0f}" for v in vals],
+                        textposition="top center", textfont=dict(color=LIMET, size=11),
+                        line=dict(color=LIME, width=1.8), marker=dict(color=LIME, size=7),
+                        fill="tozeroy", fillcolor="rgba(154,196,0,.14)",
+                        hovertemplate="%{x}<br>Qty %{y:,.0f}<extra></extra>"))
+                    fig_layout(fig, 300)
+                    fig.update_yaxes(range=[0, max(float(vals.max()), 1) * 1.22])
+                    fig.update_xaxes(range=[-0.5, 11.5])
+                    fig.add_vline(x=cutoff - 1.5, line_dash="dot", line_color=MUTED)
+                    st.plotly_chart(fig, width="stretch", key=f"area_{i}")
+            st.caption("Garis putus-putus memisahkan periode fitur dan periode label. Satuan DUS, BTL, dan DRM dijumlahkan.")
+
+        st.write("")
+        with st.container(key="panel_bar"):
+            panel_head("Produk dengan Qty terbesar", "Periode fitur. Hijau: diprediksi laris. Abu-abu: diprediksi tidak laris.")
+            tabs = st.tabs(["Semua", "Prediksi laris", "Prediksi tidak laris"])
+            base_top = meta.assign(qty=X["total_qty"], prediksi=np.where(pred == 1, "Laris", "Tidak laris"))
+            base_top = base_top[matches(base_top["produk"])]
+            for i, (tb, flt) in enumerate(zip(tabs, [None, "Laris", "Tidak laris"])):
+                with tb:
+                    top = base_top if flt is None else base_top[base_top["prediksi"] == flt]
+                    top = top.nlargest(12, "qty")
+                    if top.empty:
+                        st.info("Tidak ada produk yang cocok.")
+                        continue
+                    fig = go.Figure(go.Bar(
+                        x=top["produk"].str.slice(0, 16), y=top["qty"],
+                        marker_color=[LIME if p == "Laris" else DIM for p in top["prediksi"]],
+                        customdata=np.stack([top["produk"], top["prediksi"]], axis=1),
+                        hovertemplate="%{customdata[0]}<br>Qty %{y:,.0f}<br>%{customdata[1]}<extra></extra>"))
+                    fig_layout(fig, 300)
+                    fig.update_xaxes(tickangle=-40, gridcolor="rgba(0,0,0,0)")
+                    fig.update_layout(bargap=0.35)
+                    st.plotly_chart(fig, width="stretch", key=f"bar_{i}")
+
+    with right:
+        with st.container(key="panel_an"):
+            panel_head("Analisis")
+            if diff > 0.5:
+                msg = f"Model unggul {diff:.1f} poin dari baseline."
+            elif diff < -0.5:
+                msg = (f"Baseline lebih akurat {abs(diff):.1f} poin. Aturan “yang laris tetap laris” sudah kuat, "
+                       "jadi model belum memberi nilai tambah.")
+            else:
+                msg = "Model dan baseline hampir sama akurat."
+            st.markdown(f'<div class="rtext">{msg}</div>', unsafe_allow_html=True)
+            rows = "".join(
+                f"<tr><td>{lbl}</td><td>{mm[k]:.3f}</td><td>{bb[k]:.3f}</td><td>{mm[k] - bb[k]:+.3f}</td></tr>"
+                for lbl, k in [("Akurasi", "akurasi"), ("Precision", "precision"), ("Recall", "recall"), ("F1", "f1")])
+            st.markdown(f'<table class="an"><tr><th>Metrik</th><th>Model</th><th>Baseline</th><th>Selisih</th></tr>{rows}</table>',
+                        unsafe_allow_html=True)
+        st.write("")
+        with st.container(key="panel_radar"):
+            panel_head("Profil metrik", "Decision Tree dibandingkan dengan baseline.")
+            cats = ["Akurasi", "Precision", "Recall", "F1"]
+            keys = ["akurasi", "precision", "recall", "f1"]
+            fig = go.Figure()
+            fig.add_trace(go.Scatterpolar(r=[bb[k] for k in keys] + [bb[keys[0]]], theta=cats + [cats[0]], name="Baseline",
+                                          line=dict(color=MUTED, dash="dot", width=1.5)))
+            fig.add_trace(go.Scatterpolar(r=[mm[k] for k in keys] + [mm[keys[0]]], theta=cats + [cats[0]], name="Decision Tree",
+                                          fill="toself", fillcolor="rgba(154,196,0,.22)", line=dict(color=LIME, width=2)))
+            fig_layout(fig, 360, legend=True)
+            fig.update_layout(polar=dict(bgcolor="rgba(0,0,0,0)",
+                                         radialaxis=dict(range=[0, 1], tickvals=[.25, .5, .75, 1], gridcolor=LINE, linecolor=LINE,
+                                                         tickfont=dict(size=10, color=MUTED)),
+                                         angularaxis=dict(gridcolor=LINE, linecolor=LINE, tickfont=dict(color=TEXT, size=12))),
+                              margin=dict(l=70, r=70, t=20, b=50), legend=dict(orientation="h", y=-0.08, x=0.5, xanchor="center", font=dict(color=TEXT)))
+            st.plotly_chart(fig, width="stretch", key="radar")
+
+# ================================================================== halaman: Model
+elif page == "Model":
+    c5, c6 = st.columns([1.8, 1])
+    with c5:
+        with st.container(key="panel_tree"):
+            panel_head("Pohon keputusan", "Daun hijau memprediksi laris, daun abu-abu memprediksi tidak laris.")
+            figt, ax = plt.subplots(figsize=(11, 6.4))
+            plot_tree(tree, feature_names=FEATURES, class_names=["tidak laris", "laris"], filled=True, rounded=True, fontsize=9, ax=ax)
+            figt.patch.set_facecolor(PANEL)
+            ax.set_facecolor(PANEL)
+            for t in ax.texts:
+                if isinstance(t, Annotation):
+                    is_laris = "class = laris" in t.get_text()
+                    patch = t.get_bbox_patch()
+                    if patch is not None:
+                        patch.set_facecolor("#D4EA74" if is_laris else "#E6E8DE")
+                        patch.set_edgecolor(LINE)
+                    t.set_color(TEXT)
+                    if t.arrow_patch is not None:
+                        t.arrow_patch.set_edgecolor(MUTED)
+            st.pyplot(figt, width="stretch")
+            plt.close(figt)
+    with c6:
+        with st.container(key="panel_cm"):
+            panel_head("Confusion matrix", "Validasi silang 5 lipatan, per produk.")
+            fig = go.Figure(go.Heatmap(z=cm[::-1], x=["Tidak laris", "Laris"], y=["Laris", "Tidak laris"],
+                                       colorscale=[[0, BG], [1, LIME]], showscale=False,
+                                       text=cm[::-1], texttemplate="%{text}", textfont=dict(size=22, family=FONT),
+                                       xgap=3, ygap=3, hovertemplate="Aktual %{y}<br>Prediksi %{x}<br>%{z} produk<extra></extra>"))
+            fig_layout(fig, 250)
+            fig.update_xaxes(title_text="Prediksi", gridcolor="rgba(0,0,0,0)")
+            fig.update_yaxes(title_text="Aktual", gridcolor="rgba(0,0,0,0)")
+            st.plotly_chart(fig, width="stretch", key="cm")
+        st.write("")
+        with st.container(key="panel_imp"):
+            panel_head("Fitur paling berpengaruh", "Penurunan impuritas entropy pada pohon.")
+            imp = pd.Series(tree.feature_importances_, index=FEATURES).sort_values()
+            imp = imp[imp > 0]
+            fig = go.Figure(go.Bar(x=imp.values, y=imp.index, orientation="h", marker_color=LIME,
+                                   hovertemplate="%{y}<br>%{x:.3f}<extra></extra>"))
+            fig_layout(fig, 250)
+            fig.update_yaxes(gridcolor="rgba(0,0,0,0)")
+            st.plotly_chart(fig, width="stretch", key="imp")
+
+# ================================================================== halaman: Produk
+elif page == "Produk":
+    with st.container(key="panel_table"):
+        panel_head("Hasil per produk", "Satu baris satu produk. Probabilitas berasal dari prediksi validasi silang.")
+        flt = st.radio("Tampilkan", ["Semua", "Salah prediksi", "Prediksi laris", "Prediksi tidak laris"],
+                       horizontal=True, label_visibility="collapsed", key="flt")
+        view = {"Semua": result, "Salah prediksi": result[result["hasil"] == "Salah"],
+                "Prediksi laris": result[result["prediksi"] == "Laris"],
+                "Prediksi tidak laris": result[result["prediksi"] == "Tidak laris"]}[flt]
+        view = view[matches(view["produk"])]
+        if view.empty:
+            st.info("Tidak ada produk yang cocok dengan filter dan pencarian ini.")
+        else:
+            st.dataframe(view, width="stretch", hide_index=True,
+                         column_config={"prob_laris": st.column_config.ProgressColumn("prob_laris", min_value=0, max_value=1, format="%.2f")})
+        b1, b2, _ = st.columns([1, 1, 3])
+        b1.download_button("Unduh Excel", xlsx, file_name=f"hasil_c45_{year}.xlsx", key="dl_main",
+                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        b2.download_button("Unduh CSV", result.to_csv(index=False).encode("utf-8"), file_name=f"hasil_c45_{year}.csv", mime="text/csv")
+
+# ================================================================== halaman: Metode
+else:
+    with st.container(key="panel_method"):
+        panel_head("Cara kerja")
+        st.markdown(f"""
+- **Satu baris satu produk.** Data transaksi diringkas per produk: total Qty, nilai penjualan, jumlah transaksi dan pelanggan, harga, diskon, jumlah bulan aktif, Qty dua bulan terakhir, variasi bulanan, dan kemiringan tren.
+- **Pembagian waktu.** Fitur dari Jan–{MONTH_ID[cutoff - 2]}, label dari {MONTH_ID[cutoff - 1]}–Des. Produk disebut laris jika total Qty periode label sama dengan atau di atas median ({thr:,.0f} unit).
+- **Model.** Decision Tree dengan kriteria entropy. Ini mirip C4.5, tetapi scikit-learn memakai CART, jadi bukan C4.5 asli (tanpa gain ratio dan pruning bawaan C4.5).
+- **Evaluasi.** Validasi silang 5 lipatan pada tingkat produk, dibandingkan dengan baseline persistence: produk yang laris di periode fitur dianggap tetap laris.
+- **Keterbatasan.** Jumlah produk kecil, sehingga selisih beberapa produk saja mengubah akurasi beberapa persen. Qty menjumlahkan satuan yang berbeda (DUS, BTL, DRM).
+""")
+        with st.expander("Aturan pohon dalam teks"):
+            st.code(rules, language=None)
